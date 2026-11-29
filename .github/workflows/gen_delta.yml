@@ -1,0 +1,77 @@
+# 差分包生成（CI 在线，本地零安装）
+#
+# 用法：GitHub 仓库页面 → Actions → "Generate Delta OTA Patch" → Run workflow
+#   base_version: 基准版本，如 0.1.0（必须与设备当前运行固件一致）
+#   new_version:  目标版本，如 0.2.0
+#
+# 前置：对应 bin 必须已提交到 pc_server/ 目录（ota_led_<版本>.bin）
+# 产物：delta_<base>_to_<new>.bin，在运行结果的 Artifacts 里下载
+#
+# 跑完后本地可再校验（可选）：
+#   python tools/esp_delta_ota_patch_gen.py verify_patch \
+#     --base_binary pc_server/ota_led_0.1.0.bin \
+#     --patch_file_name delta_0.1.0_to_0.2.0.bin \
+#     --new_binary pc_server/ota_led_0.2.0.bin
+
+name: Generate Delta OTA Patch
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_version:
+        description: "基准版本（如 0.1.0）"
+        required: true
+        default: "0.1.0"
+      new_version:
+        description: "目标版本（如 0.2.0）"
+        required: true
+        default: "0.2.0"
+
+jobs:
+  gen-delta:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # ubuntu 自带 gcc，detools 的 cffi C 扩展可直接编译安装
+      - name: Install detools + esptool
+        run: pip install detools esptool
+
+      - name: Check input binaries exist
+        run: |
+          ls -la "pc_server/ota_led_${{ inputs.base_version }}.bin" \
+                 "pc_server/ota_led_${{ inputs.new_version }}.bin"
+
+      - name: Generate delta patch
+        run: |
+          python tools/esp_delta_ota_patch_gen.py create_patch \
+            --chip esp32p4 \
+            --base_binary "pc_server/ota_led_${{ inputs.base_version }}.bin" \
+            --new_binary "pc_server/ota_led_${{ inputs.new_version }}.bin" \
+            --patch_file_name "delta_${{ inputs.base_version }}_to_${{ inputs.new_version }}.bin"
+
+      - name: Verify delta patch
+        run: |
+          python tools/esp_delta_ota_patch_gen.py verify_patch \
+            --base_binary "pc_server/ota_led_${{ inputs.base_version }}.bin" \
+            --patch_file_name "delta_${{ inputs.base_version }}_to_${{ inputs.new_version }}.bin" \
+            --new_binary "pc_server/ota_led_${{ inputs.new_version }}.bin"
+
+      - name: Show patch size
+        run: |
+          ls -la delta_*.bin
+          echo "整包大小: $(stat -c%s pc_server/ota_led_${{ inputs.new_version }}.bin) 字节"
+          echo "差分包大小: $(stat -c%s delta_${{ inputs.base_version }}_to_${{ inputs.new_version }}.bin) 字节"
+
+      - name: Upload delta patch
+        uses: actions/upload-artifact@v4
+        with:
+          name: "delta_${{ inputs.base_version }}_to_${{ inputs.new_version }}"
+          path: "delta_${{ inputs.base_version }}_to_${{ inputs.new_version }}.bin"
+          if-no-files-found: error

@@ -1,0 +1,9 @@
+﻿# Stamp-P4 16MB: factory + ota_0 + ota_1 (乒乓双OTA槽)
+# Name,   Type, SubType, Offset,   Size,     Flags
+nvs,      data, nvs,     0x9000,   0x6000,
+otadata,  data, ota,     0xf000,   0x2000,
+phy,      data, phy,     0x11000,  0x1000,
+factory,  app,  factory, 0x20000,  0x2E0000,
+ota_0,    app,  ota_0,   0x300000, 0x2E0000,
+ota_1,    app,  ota_1,   0x5E0000, 0x2E0000,
+vfs,      data, fat,     0x8C0000, 0x740000,

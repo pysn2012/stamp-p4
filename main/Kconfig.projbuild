@@ -1,0 +1,11 @@
+menu "OTA Demo WiFi Configuration"
+    config WIFI_SSID
+        string "WiFi SSID"
+        default "CMCC-M37"
+    config WIFI_PASSWORD
+        string "WiFi Password"
+        default "zjw-15880828884"
+    config OTA_SERVER_URL
+        string "OTA 固件服务器地址（PC 的 IP:端口）"
+        default "http://192.168.31.159:8080"
+endmenu

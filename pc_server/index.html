@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stamp-P4 OTA 控制台</title>
+<style>
+  :root {
+    --bg: #f2f4f8; --card: #ffffff; --line: #e3e6ec;
+    --tx: #1f2430; --tx2: #7a8194;
+    --ac: #2f6bff; --ac2: #eaf0ff;
+    --ok: #18a058; --okbg: #e8f7ee;
+    --warn: #d97706; --warnbg: #fdf3e3;
+    --bad: #d94848; --badbg: #fdeaea;
+    --r: 14px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    background: var(--bg); color: var(--tx); min-height: 100vh; padding: 28px 16px;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
+  .logo {
+    width: 40px; height: 40px; border-radius: 10px; background: var(--ac);
+    color: #fff; display: flex; align-items: center; justify-content: center;
+    font-size: 20px; font-weight: 700;
+  }
+  header h1 { font-size: 20px; font-weight: 700; }
+  header p { font-size: 13px; color: var(--tx2); margin-top: 2px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--r);
+    padding: 20px; margin-bottom: 18px;
+  }
+  .card h2 { font-size: 15px; font-weight: 700; margin-bottom: 14px; display: flex; align-items: center; gap: 8px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--tx2); }
+  .dot.on { background: var(--ok); }
+  .dot.off { background: var(--bad); }
+  .row { display: flex; gap: 8px; margin-bottom: 14px; }
+  input[type=text] {
+    flex: 1; border: 1px solid var(--line); border-radius: 9px; padding: 9px 12px;
+    font-size: 14px; outline: none; font-family: ui-monospace, Consolas, monospace;
+  }
+  input[type=text]:focus { border-color: var(--ac); }
+  button {
+    border: 0; border-radius: 9px; padding: 9px 16px; font-size: 14px;
+    cursor: pointer; background: var(--ac); color: #fff; font-weight: 500;
+  }
+  button:hover { filter: brightness(1.08); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button.ghost { background: var(--ac2); color: var(--ac); }
+  button.danger { background: var(--badbg); color: var(--bad); }
+  .kv { display: grid; grid-template-columns: 96px 1fr; row-gap: 10px; font-size: 14px; }
+  .kv .k { color: var(--tx2); }
+  .kv .v { font-family: ui-monospace, Consolas, monospace; word-break: break-all; }
+  .slotrow {
+    display: flex; align-items: center; gap: 10px; padding: 7px 10px;
+    border: 1px solid var(--line); border-radius: 9px; margin-top: 8px; font-size: 13px;
+  }
+  .slotrow .lab {
+    font-family: ui-monospace, Consolas, monospace; font-weight: 600;
+    width: 64px; flex-shrink: 0;
+  }
+  .slotrow .sv { flex: 1; font-family: ui-monospace, Consolas, monospace; color: var(--tx2); }
+  .slotrow.now { border-color: var(--ac); background: var(--ac2); }
+  .badge {
+    display: inline-block; padding: 2px 10px; border-radius: 20px;
+    font-size: 12px; font-weight: 600;
+  }
+  .b-valid { background: var(--okbg); color: var(--ok); }
+  .b-pending_verify { background: var(--warnbg); color: var(--warn); }
+  .b-invalid, .b-aborted, .b-offline { background: var(--badbg); color: var(--bad); }
+  .b-undefined { background: var(--bg); color: var(--tx2); }
+  .fw {
+    display: flex; align-items: center; gap: 12px; padding: 12px 14px;
+    border: 1px solid var(--line); border-radius: 11px; margin-bottom: 10px;
+  }
+  .fw.now { border-color: var(--ac); background: var(--ac2); }
+  .fw .icon { font-size: 22px; }
+  .fw .meta { flex: 1; min-width: 0; }
+  .fw .name { font-size: 14px; font-weight: 600; font-family: ui-monospace, Consolas, monospace; }
+  .fw .sub { font-size: 12px; color: var(--tx2); margin-top: 3px; }
+  .fw .tag { font-size: 11px; color: var(--ac); font-weight: 600; margin-left: 6px; }
+  .empty { color: var(--tx2); font-size: 13px; text-align: center; padding: 18px 0; }
+  #log {
+    background: #14181f; color: #9fb0c8; border-radius: 11px; padding: 14px;
+    font-family: ui-monospace, Consolas, monospace; font-size: 12px;
+    height: 240px; overflow-y: auto; line-height: 1.7;
+  }
+  #log .ok { color: #5ad19b; }
+  #log .err { color: #ff8f8f; }
+  .spin {
+    display: inline-block; width: 14px; height: 14px; border-radius: 50%;
+    border: 2px solid var(--ac2); border-top-color: var(--ac);
+    animation: s .8s linear infinite; vertical-align: -2px; margin-right: 6px;
+  }
+  @keyframes s { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">P4</div>
+    <div>
+      <h1>Stamp-P4 OTA 控制台</h1>
+      <p>乒乓分区固件升级 · 网页一键触发 · 设备主动下载</p>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div class="card">
+      <h2><span class="dot off" id="dot"></span>设备状态</h2>
+      <div class="row">
+        <input type="text" id="ip" placeholder="设备 IP，如 10.10.10.219">
+        <button class="ghost" onclick="refreshInfo(true)">刷新</button>
+      </div>
+      <div class="kv">
+        <span class="k">固件版本</span><span class="v" id="ver">-</span>
+        <span class="k">运行分区</span><span class="v" id="part">-</span>
+        <span class="k">镜像状态</span><span class="v" id="state">-</span>
+        <span class="k">构建时间</span><span class="v" id="build">-</span>
+        <span class="k">IDF 版本</span><span class="v" id="idf">-</span>
+      </div>
+      <div id="slots"></div>
+    </div>
+
+    <div class="card">
+      <h2>可升级固件 <span style="font-weight:400;font-size:12px;color:var(--tx2)">（PC 服务器 8080 端口目录内的 .bin）</span></h2>
+      <div id="fwlist"><div class="empty">加载中…</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>操作日志</h2>
+    <div id="log"></div>
+  </div>
+</div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  let devIp = localStorage.getItem("devIp") || "";
+  $("ip").value = devIp;
+  $("ip").onchange = () => { devIp = $("ip").value.trim(); localStorage.setItem("devIp", devIp); refreshInfo(true); };
+
+  function log(msg, cls = "") {
+    const t = new Date().toLocaleTimeString("zh-CN", { hour12: false });
+    const d = document.createElement("div");
+    if (cls) d.className = cls;
+    d.textContent = `[${t}] ${msg}`;
+    $("log").appendChild(d);
+    $("log").scrollTop = $("log").scrollHeight;
+  }
+
+  const STATE_TXT = { valid: "已确认", pending_verify: "待验证", invalid: "已回退", aborted: "已放弃", undefined: "未知" };
+  function stateBadge(s) {
+    return `<span class="badge b-${s}">${STATE_TXT[s] || s}</span>`;
+  }
+
+  let runningVer = "";
+  let lastVer = "", lastPart = "", lastState = "";
+  let pendingVer = null;        /* 升级目标版本（等待设备确认） */
+  let lastInvalidSig = "";      /* 已记录过的 invalid 槽位，防重复刷日志 */
+
+  function renderSlots(j) {
+    if (!j.slots) return;
+    $("slots").innerHTML = j.slots.map(([lab, ver, s]) => {
+      const badge = s === "-" ? `<span class="badge b-undefined">${lab === "factory" ? "出厂" : "无OTA记录"}</span>`
+                              : stateBadge(s);
+      return `
+      <div class="slotrow ${lab === j.partition ? "now" : ""}">
+        <span class="lab">${lab}</span>
+        <span class="sv">${ver === "-" ? "（空）" : "v" + ver}</span>
+        ${badge}
+      </div>`;
+    }).join("");
+  }
+  async function refreshInfo(manual) {
+    if (!devIp) { if (manual) log("请先填写设备 IP", "err"); return; }
+    try {
+      const r = await fetch(`http://${devIp}/api/info`, { cache: "no-store", signal: AbortSignal.timeout(8000) });
+      const j = await r.json();
+      $("dot").className = "dot on";
+      $("ver").textContent = "v" + j.version;
+      $("part").textContent = j.partition;
+      $("state").innerHTML = j.partition === "factory" ? `<span class="badge b-undefined">出厂固件</span>` : stateBadge(j.state);
+      $("build").textContent = j.build;
+      $("idf").textContent = j.idf;
+      runningVer = j.version;
+      markRunning();
+      renderSlots(j);
+      /* 回滚检测：升级目标版本没有落到设备上 => bootloader 回退了 */
+      let rolledBack = false;
+      if (pendingVer && j.version !== pendingVer) {
+        log(`检测到回滚：升级固件 v${pendingVer} 未通过确认，bootloader 已回退到 v${j.version} @ ${j.partition}`, "err");
+        rolledBack = true;
+      }
+      pendingVer = null;
+      /* 非运行槽上的 invalid 标记（回滚的另一个铁证，页面刷新后也能补报） */
+      if (j.slots && !rolledBack) {
+        for (const [lab, ver, s] of j.slots) {
+          if (s === "invalid" && lastInvalidSig !== lab + ver) {
+            lastInvalidSig = lab + ver;
+            log(`分区 ${lab} 上的固件 v${ver} 已被标记为回退（invalid）`, "err");
+          }
+        }
+      }
+      /* 状态变化事件日志 */
+      if (lastVer && (j.version !== lastVer || j.partition !== lastPart)) {
+        log(`设备固件已切换：v${lastVer} @ ${lastPart} → v${j.version} @ ${j.partition}`,
+            rolledBack ? "err" : "ok");
+      }
+      if (j.state !== lastState) {
+        if (lastState === "pending_verify" && j.state === "valid") {
+          log("升级固件已确认（联网稳定 5 秒，回滚保护解除）", "ok");
+        } else if (j.state === "invalid") {
+          log("检测到回滚：升级固件未通过确认，bootloader 已回退旧分区", "err");
+        } else if (j.state === "aborted") {
+          log("升级固件被标记为已放弃", "err");
+        }
+        lastState = j.state;
+      }
+      lastVer = j.version;
+      lastPart = j.partition;
+    } catch (e) {
+      /* 状态查询失败静默处理：不刷红字，只标“未知”，不影响升级功能 */
+      $("dot").className = "dot off";
+      $("state").innerHTML = `<span class="badge b-undefined">状态未知</span>`;
+    }
+  }
+
+  async function loadList() {
+    try {
+      const r = await fetch("/api/list", { cache: "no-store" });
+      const files = await r.json();
+      if (!files.length) { $("fwlist").innerHTML = `<div class="empty">目录里还没有 .bin 固件文件</div>`; return; }
+      $("fwlist").innerHTML = files.map(f => {
+        const isDelta = f.name.startsWith("delta_");
+        const tag = `<span class="tag">${isDelta ? "差分包" : "整包"}</span>`;
+        return `
+        <div class="fw" id="fw-${f.name}">
+          <div class="icon">${isDelta ? "🪶" : "📦"}</div>
+          <div class="meta">
+            <div class="name">${f.name}</div>
+            <div class="sub">${(f.size / 1024).toFixed(1)} KB</div>
+          </div>
+          <button onclick="doUpgrade('${f.name}')">升级</button>
+        </div>`;
+      }).join("");
+      markRunning();
+    } catch (e) {
+      $("fwlist").innerHTML = `<div class="empty">固件列表加载失败（server.py 在运行吗？）</div>`;
+    }
+  }
+
+  function markRunning() {
+    document.querySelectorAll(".fw").forEach(el => {
+      el.classList.remove("now");
+      const btn = el.querySelector("button");
+      if (btn) { btn.disabled = false; btn.textContent = "升级"; }
+    });
+    if (!runningVer) return;
+    const hit = document.getElementById(`fw-ota_led_${runningVer}.bin`);
+    if (hit) {
+      hit.classList.add("now");
+      const btn = hit.querySelector("button");
+      if (btn) { btn.disabled = true; btn.textContent = "当前运行"; }
+    }
+  }
+
+  let busy = false;
+  async function doUpgrade(name) {
+    if (busy) return;
+    if (!devIp) { log("请先填写设备 IP", "err"); return; }
+    if (!confirm(`确定将设备升级到 ${name}？\n升级期间请勿断电（约 30 秒）。`)) return;
+    /* 记录升级目标版本：升级后版本没对上 => 回滚（网页刷新后也能补报） */
+    const m0 = name.match(/(\d+\.\d+\.\d+)/);
+    if (m0) pendingVer = m0[1];
+    busy = true;
+    document.querySelectorAll("#fwlist button").forEach(b => b.disabled = true);
+    log(`开始升级：${name}，设备下载中…`);
+    try {
+      const r = await fetch(`http://${devIp}/api/upgrade?file=${encodeURIComponent(name)}`,
+                            { method: "POST", signal: AbortSignal.timeout(90000) });
+      const j = await r.json();
+      if (j.ok) {
+        log(`升级成功：${name}，设备重启中…`, "ok");
+        /* 乐观更新：从固件文件名提取版本号直接上屏（不依赖状态接口），
+           镜像状态此时必然是 pending_verify，重启联网 5s 后自动转 valid */
+        const m = name.match(/(\d+\.\d+\.\d+)/);
+        if (m) {
+          runningVer = m[1];
+          $("ver").textContent = "v" + m[1];
+          $("state").innerHTML = `<span class="badge b-pending_verify">待验证</span>`;
+          markRunning();
+        }
+        setTimeout(() => { loadList(); refreshInfo(true); busy = false;
+          document.querySelectorAll("#fwlist button").forEach(b => b.disabled = false); }, 12000);
+      } else {
+        log(`升级失败：${j.msg}（旧固件未受影响）`, "err");
+        busy = false;
+        document.querySelectorAll("#fwlist button").forEach(b => b.disabled = false);
+      }
+    } catch (e) {
+      log("连接中断：设备可能已完成升级并重启，稍后自动刷新状态", "ok");
+      setTimeout(() => { loadList(); refreshInfo(true); busy = false;
+        document.querySelectorAll("#fwlist button").forEach(b => b.disabled = false); }, 12000);
+    }
+  }
+
+  log("控制台就绪。填入设备 IP 后点「刷新」读取固件状态。");
+  loadList();
+  if (devIp) refreshInfo(false);
+  setInterval(() => { if (!busy) refreshInfo(false); }, 5000);
+</script>
+</body>
+</html>
