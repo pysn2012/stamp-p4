@@ -161,6 +161,7 @@
   let runningVer = "";
   let lastVer = "", lastPart = "", lastState = "";
   let pendingVer = null;        /* 升级目标版本（等待设备确认） */
+  let pendingAt = 0;            /* 升级发起时间：20s 内不做回滚判定（设备还没重启完） */
   let lastInvalidSig = "";      /* 已记录过的 invalid 槽位，防重复刷日志 */
 
   function renderSlots(j) {
@@ -192,7 +193,7 @@
       renderSlots(j);
       /* 回滚检测：升级目标版本没有落到设备上 => bootloader 回退了 */
       let rolledBack = false;
-      if (pendingVer && j.version !== pendingVer) {
+      if (pendingVer && j.version !== pendingVer && Date.now() - pendingAt > 20000) {
         log(`检测到回滚：升级固件 v${pendingVer} 未通过确认，bootloader 已回退到 v${j.version} @ ${j.partition}`, "err");
         rolledBack = true;
       }
@@ -274,9 +275,13 @@
     if (busy) return;
     if (!devIp) { log("请先填写设备 IP", "err"); return; }
     if (!confirm(`确定将设备升级到 ${name}？\n升级期间请勿断电（约 30 秒）。`)) return;
-    /* 记录升级目标版本：升级后版本没对上 => 回滚（网页刷新后也能补报） */
+    /* 记录升级目标版本：升级后版本没对上 => 回滚（网页刷新后也能补报）
+       差分包 delta_<base>_to_<target>.bin 的目标版本在 _to_ 之后 */
+    const mTo = name.match(/_to_(\d+\.\d+\.\d+)/);
     const m0 = name.match(/(\d+\.\d+\.\d+)/);
-    if (m0) pendingVer = m0[1];
+    if (mTo) pendingVer = mTo[1];
+    else if (m0) pendingVer = m0[1];
+    pendingAt = Date.now();
     busy = true;
     document.querySelectorAll("#fwlist button").forEach(b => b.disabled = true);
     log(`开始升级：${name}，设备下载中…`);
@@ -286,12 +291,12 @@
       const j = await r.json();
       if (j.ok) {
         log(`升级成功：${name}，设备重启中…`, "ok");
-        /* 乐观更新：从固件文件名提取版本号直接上屏（不依赖状态接口），
+        /* 乐观更新：从固件文件名提取目标版本号直接上屏（不依赖状态接口），
            镜像状态此时必然是 pending_verify，重启联网 5s 后自动转 valid */
-        const m = name.match(/(\d+\.\d+\.\d+)/);
-        if (m) {
-          runningVer = m[1];
-          $("ver").textContent = "v" + m[1];
+        const mUp = mTo || m0;
+        if (mUp) {
+          runningVer = mUp[1];
+          $("ver").textContent = "v" + mUp[1];
           $("state").innerHTML = `<span class="badge b-pending_verify">待验证</span>`;
           markRunning();
         }
