@@ -91,6 +91,7 @@
   }
   #log .ok { color: #5ad19b; }
   #log .err { color: #ff8f8f; }
+  #log .warn { color: var(--warn); }
   .spin {
     display: inline-block; width: 14px; height: 14px; border-radius: 50%;
     border: 2px solid var(--ac2); border-top-color: var(--ac);
@@ -290,7 +291,15 @@
                             { method: "POST", signal: AbortSignal.timeout(90000) });
       const j = await r.json();
       if (j.ok) {
-        log(`升级成功：${name}，设备重启中…`, "ok");
+        /* 按设备回报的升级方式展示：差分 / 回退整包 / 整包（任务要求4、5可视化） */
+        if (j.mode === "delta") {
+          const pct = j.image ? (j.transferred * 1000 / j.image) : 0;
+          log(`差分升级成功：仅传输 ${j.transferred} B（整包 ${j.image} B 的 ${(pct / 10).toFixed(1)}%），设备重启中…`, "ok");
+        } else if (j.mode === "fallback_full") {
+          log(`差分基准不匹配，已自动回退整包升级：${name}（传输 ${j.transferred} B），设备重启中…`, "warn");
+        } else {
+          log(`整包升级成功：${name}（传输 ${j.transferred} B），设备重启中…`, "ok");
+        }
         /* 乐观更新：从固件文件名提取目标版本号直接上屏（不依赖状态接口），
            镜像状态此时必然是 pending_verify，重启联网 5s 后自动转 valid */
         const mUp = mTo || m0;

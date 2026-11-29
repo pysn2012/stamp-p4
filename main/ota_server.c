@@ -83,12 +83,25 @@ static esp_err_t api_upgrade_handler(httpd_req_t *req)
         return ESP_OK;
     }
     ESP_LOGI(TAG, "web upgrade requested: %s", file);
-    bool ok = ota_apply_from_server(file);
+    ota_result_t res;
+    bool ok = ota_apply_from_server(file, &res);
     httpd_resp_set_type(req, "application/json");
-    httpd_resp_send(req,
-                    ok ? "{\"ok\":true,\"msg\":\"upgrade done, rebooting\"}"
-                       : "{\"ok\":false,\"msg\":\"upgrade failed, old firmware kept\"}",
-                    HTTPD_RESP_USE_STRLEN);
+    if (ok) {
+        /* mode 带给网页展示：delta=差分 / fallback_full=差分基准不匹配回退整包 / full=整包 */
+        const char *mode = (res.mode == OTA_MODE_DELTA) ? "delta"
+                         : (res.mode == OTA_MODE_FALLBACK_FULL) ? "fallback_full"
+                         : "full";
+        char buf[160];
+        snprintf(buf, sizeof(buf),
+                 "{\"ok\":true,\"msg\":\"upgrade done, rebooting\",\"mode\":\"%s\","
+                 "\"transferred\":%d,\"image\":%d}",
+                 mode, res.transferred, res.image_bytes);
+        httpd_resp_send(req, buf, HTTPD_RESP_USE_STRLEN);
+    } else {
+        httpd_resp_send(req,
+                        "{\"ok\":false,\"msg\":\"upgrade failed, old firmware kept\"}",
+                        HTTPD_RESP_USE_STRLEN);
+    }
     if (ok) {
         ESP_LOGI(TAG, "rebooting to new firmware in 1s...");
         vTaskDelay(pdMS_TO_TICKS(1000));

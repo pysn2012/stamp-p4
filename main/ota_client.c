@@ -63,8 +63,9 @@ static bool delta_full_fallback_name(const char *delta_file, char *out, size_t o
     return true;
 }
 
-/* 下载 file 并应用（整包/差分自动分流）。成功后由调用方重启 */
-static bool ota_download_and_apply(const char *file)
+/* 下载 file 并应用（整包/差分自动分流）。成功后由调用方重启。
+   res 可为 NULL；成功时填入升级方式与字节数 */
+static bool ota_download_and_apply(const char *file, ota_result_t *res)
 {
     bool ok = false;
     bool is_delta = false;
@@ -74,6 +75,12 @@ static bool ota_download_and_apply(const char *file)
     esp_http_client_handle_t client = NULL;
     char url[192];
     int total = 0;
+
+    if (res) {
+        res->mode = OTA_MODE_FULL;
+        res->transferred = 0;
+        res->image_bytes = 0;
+    }
 
     const esp_partition_t *upd = esp_ota_get_next_update_partition(NULL);
     if (!upd) {
@@ -137,7 +144,11 @@ static bool ota_download_and_apply(const char *file)
                 esp_http_client_close(client);
                 esp_http_client_cleanup(client);
                 ESP_LOGI(TAG, "auto fallback: download %s", full_file);
-                return ota_download_and_apply(full_file);
+                bool fb_ok = ota_download_and_apply(full_file, res);
+                if (fb_ok && res) {
+                    res->mode = OTA_MODE_FALLBACK_FULL;   /* 标记：本次实际走了整包回退 */
+                }
+                return fb_ok;
             }
             ESP_LOGE(TAG, "cannot derive full package name from %s, abort", file);
             goto out;
@@ -202,6 +213,10 @@ static bool ota_download_and_apply(const char *file)
         delta_inited = false;
         ESP_LOGI(TAG, "delta restore complete: %d patch bytes -> %d bytes new image",
                  total, s_merged_bytes);
+        if (res) {
+            res->mode = OTA_MODE_DELTA;
+            res->image_bytes = s_merged_bytes;
+        }
         /* 任务要求 4：传输量对比。还原出的新镜像字节数 = 整包大小 */
         int pm = (s_merged_bytes > 0) ? total * 1000 / s_merged_bytes : 0;
         ESP_LOGW(TAG, "[传输量对比] 差分 %d B / 整包 %d B = %d.%d%% (节省 %d.%d%%)",
@@ -218,6 +233,9 @@ static bool ota_download_and_apply(const char *file)
         goto out;
     }
     ok = true;
+    if (res) {
+        res->transferred = total;
+    }
     ESP_LOGI(TAG, "=== %s OTA OK: %d bytes transferred -> %s ===",
              is_delta ? "DELTA" : "FULL", total, upd->label);
 
@@ -236,9 +254,9 @@ out:
     return ok;
 }
 
-bool ota_apply_from_server(const char *file)
+bool ota_apply_from_server(const char *file, ota_result_t *res)
 {
-    return ota_download_and_apply(file);
+    return ota_download_and_apply(file, res);
 }
 
 /* 回滚确认任务：新固件联网稳定运行 5 秒即解除 pending-verify */
