@@ -298,7 +298,8 @@
         } else if (j.mode === "fallback_full") {
           log(`差分基准不匹配，已自动回退整包升级：${name}（传输 ${j.transferred} B），设备重启中…`, "warn");
         } else {
-          log(`整包升级成功：${name}（传输 ${j.transferred} B），设备重启中…`, "ok");
+          const n = (j.transferred != null) ? `${j.transferred} B` : "未知大小（旧固件）";
+          log(`整包升级成功：${name}（传输 ${n}），设备重启中…`, "ok");
         }
         /* 乐观更新：从固件文件名提取目标版本号直接上屏（不依赖状态接口），
            镜像状态此时必然是 pending_verify，重启联网 5s 后自动转 valid */
